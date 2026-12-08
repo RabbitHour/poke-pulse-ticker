@@ -9,7 +9,24 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const cacheDir=path.join(root,'work','market-cache');const publicDir=path.join(root,'public','data');
 await fs.mkdir(cacheDir,{recursive:true});await fs.mkdir(publicDir,{recursive:true});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function json(url){for(let attempt=0;attempt<3;attempt++){try{const r=await fetch(url,{signal:AbortSignal.timeout(25000),headers:{'User-Agent':'PokePulseCatalog/2.0'}});if(!r.ok)throw Error('HTTP '+r.status);return await r.json();}catch(e){if(attempt===2)throw e;await sleep(1200*(attempt+1));}}}
+async function requestProvider(url, format) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    let status;
+    try {
+      const response = await fetch(url, {signal: AbortSignal.timeout(25000), headers: {'User-Agent': 'PokePulseCatalog/2.0'}});
+      status = response.status;
+      if (!response.ok) throw Error('HTTP ' + status);
+      return await response[format]();
+    } catch (error) {
+      const cause = error.cause?.code || error.message;
+      const transient = !status || [408, 429].includes(status) || status >= 500;
+      if (!transient || attempt === 3) throw Error(url + ' failed on attempt ' + attempt + ': ' + cause, {cause: error});
+      console.warn(url + ' retry after ' + cause + ' (attempt ' + attempt + ')');
+      await sleep(1200 * attempt);
+    }
+  }
+}
+const json = url => requestProvider(url, 'json');
 async function read(file,fallback){try{return JSON.parse(await fs.readFile(file,'utf8'));}catch{return fallback;}}
 async function write(file,data){const tmp=file+'.tmp';await fs.writeFile(tmp,JSON.stringify(data));await fs.rename(tmp,file);}
 const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/^(?:sve|sv|swsh|sm|xy|me)\d*\s*[:—-]\s*/,'').replace(/[^a-z0-9]/g,'');
@@ -18,7 +35,7 @@ async function run(){
  const lock=path.join(cacheDir,'sync.lock');let handle;try{handle=await fs.open(lock,'wx');}catch{throw Error('Another catalog sync is running, or work/market-cache/sync.lock remains after a crash. Verify no updater is running before removing that lock.');}
  try{
   const start=new Date().toISOString();
-  const dateText=await fetch('https://tcgcsv.com/last-updated.txt',{signal:AbortSignal.timeout(15000),headers:{'User-Agent':'PokePulseCatalog/2.0 (+https://poke-pulse-ticker.lovable.app/)'}}).then(r=>{if(!r.ok)throw Error('Provider timestamp unavailable');return r.text();});
+  const dateText=await requestProvider('https://tcgcsv.com/last-updated.txt','text');
   const sourceUpdated=dateText.trim();if(!sourceUpdated)throw Error('Provider timestamp empty; preserving existing catalog.');
   let dex=await read(path.join(cacheDir,'dex.json'),null);
   if(!dex||Date.now()-dex.at>86400000){const [cards,sets]=await Promise.all([json('https://api.tcgdex.net/v2/en/cards'),json('https://api.tcgdex.net/v2/en/sets')]);dex={at:Date.now(),cards,sets};await write(path.join(cacheDir,'dex.json'),dex);}
