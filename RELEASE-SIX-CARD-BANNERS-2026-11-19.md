@@ -6,4 +6,4 @@
 - Added banners to rankings, marketplace discovery, dated movers, daily spotlight, Ask Poke and collector tools. Existing shared banners inherit the layout. Enlarged catalog and marketplace artwork. Deeper green reflective gradients and consistent artwork panels.
 - Rotation changes discovery only; source timestamps, prices, ranks, forecast records and graded identities are unchanged.
 - Validation: 96 frontend tests and TypeScript passed. Browser preview verified official logo rendering and a six-card desktop banner. Production build status is recorded in the PR. Full mobile/all-page verification and production parity are not claimed.
-- Ecosystem and Token private repository reads still return 404 through the integration. Backend restoration and continuously running builder agents remain unverified. This UI release does not activate payments, agents or private integrations.
+- This UI release does not activate payments or autonomous agents.
